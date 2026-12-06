@@ -4,44 +4,33 @@
 
 <!-- ============================================================ BRIDGE -->
 <h2 class="lb-section-title"><TMPL_VAR MAIN.H_BRIDGE></h2>
+<p><TMPL_VAR MAIN.BRIDGES_INTRO></p>
 
-<div class="lb-form-row">
-	<label class="lb-form-label" for="bridge_driver"><TMPL_VAR MAIN.LBL_DRIVER></label>
-	<div class="lb-form-field">
-		<select class="lb-select" id="bridge_driver">
-			<option value="huev2"><TMPL_VAR MAIN.DRIVER_HUEV2></option>
-			<option value="huev1"><TMPL_VAR MAIN.DRIVER_HUEV1></option>
-		</select>
-	</div>
+<div class="lb-table-scroll">
+<table class="lb-table" id="bridges">
+	<thead>
+		<tr>
+			<th><TMPL_VAR MAIN.COL_BRIDGE_ID></th>
+			<th><TMPL_VAR MAIN.COL_NAME></th>
+			<th><TMPL_VAR MAIN.LBL_DRIVER></th>
+			<th><TMPL_VAR MAIN.LBL_HOST></th>
+			<th><TMPL_VAR MAIN.LBL_HTTPS></th>
+			<th><TMPL_VAR MAIN.LBL_USER></th>
+			<th></th>
+			<th></th>
+		</tr>
+	</thead>
+	<tbody></tbody>
+</table>
 </div>
+<p>
+	<button type="button" class="lb-btn lb-btn-sm lb-btn-icon" onclick="addBridge();"><i class="pi pi-plus"></i> <TMPL_VAR MAIN.BTN_ADD_BRIDGE></button>
+</p>
 <div class="lb-form-help hint"><TMPL_VAR MAIN.HELP_DRIVER></div>
-<div class="lb-form-row">
-	<label class="lb-form-label" for="bridge_host"><TMPL_VAR MAIN.LBL_HOST></label>
-	<div class="lb-form-field">
-		<input class="lb-input" type="text" id="bridge_host" placeholder="192.168.1.20">
-	</div>
-</div>
-<div class="lb-form-row v1-only">
-	<label class="lb-form-label" for="bridge_https"><TMPL_VAR MAIN.LBL_HTTPS></label>
-	<div class="lb-form-field">
-		<label class="lb-toggle">
-			<input type="checkbox" id="bridge_https">
-			<span class="lb-toggle-slider"></span>
-		</label>
-	</div>
-</div>
-<div class="lb-form-help hint v1-only"><TMPL_VAR MAIN.HELP_HTTPS></div>
-<div class="lb-form-row">
-	<label class="lb-form-label" for="bridge_user"><TMPL_VAR MAIN.LBL_USER></label>
-	<div class="lb-form-field">
-		<input class="lb-input" type="text" id="bridge_user">
-	</div>
-</div>
+<div class="lb-form-help hint"><TMPL_VAR MAIN.HELP_HTTPS></div>
 <div class="lb-callout">
 	<span class="lb-callout-title"><TMPL_VAR MAIN.PAIR_TITLE></span>
 	<p><TMPL_VAR MAIN.PAIR_TEXT></p>
-	<button type="button" class="lb-btn lb-btn-icon" onclick="pairBridge();"><i class="pi pi-link"></i> <TMPL_VAR MAIN.BTN_PAIR></button>
-	<span id="pair-status"></span>
 </div>
 
 <!-- ============================================================ LOXONE -->
@@ -73,6 +62,7 @@
 			<th><TMPL_VAR MAIN.COL_ACTIVE></th>
 			<th><TMPL_VAR MAIN.COL_ID></th>
 			<th><TMPL_VAR MAIN.COL_NAME></th>
+			<th><TMPL_VAR MAIN.COL_BRIDGE></th>
 			<th><TMPL_VAR MAIN.COL_TYPE></th>
 			<th><TMPL_VAR MAIN.COL_TARGET></th>
 			<th><TMPL_VAR MAIN.COL_TARGET_ID></th>
@@ -213,6 +203,9 @@ var i18n = {
 	sent:         "<TMPL_VAR MAIN.JS_SENT>",
 	noChannel:    "<TMPL_VAR MAIN.JS_NO_CHANNEL>",
 	remove:       "<TMPL_VAR MAIN.BTN_REMOVE>",
+	pair:         "<TMPL_VAR MAIN.BTN_PAIR>",
+	bridgeInUse:  "<TMPL_VAR MAIN.JS_BRIDGE_IN_USE>",
+	lastBridge:   "<TMPL_VAR MAIN.JS_LAST_BRIDGE>",
 	types: {
 		rgb_hs:     "<TMPL_VAR MAIN.TYPE_RGB_HS>",
 		rgb_xy:     "<TMPL_VAR MAIN.TYPE_RGB_XY>",
@@ -228,10 +221,14 @@ var i18n = {
 		normal: "<TMPL_VAR MAIN.POWER_NORMAL>",
 		cut:    "<TMPL_VAR MAIN.POWER_CUT>",
 		plug:   "<TMPL_VAR MAIN.POWER_PLUG>"
+	},
+	drivers: {
+		huev2: "<TMPL_VAR MAIN.DRIVER_HUEV2>",
+		huev1: "<TMPL_VAR MAIN.DRIVER_HUEV1>"
 	}
 };
 
-var lights = {};   // id -> name, from the bridge
+var lights = {};   // bridge id -> { lamp id -> name }, from the bridges
 
 function esc(s) {
 	return $("<div>").text(s == null ? "" : String(s)).html();
@@ -243,11 +240,86 @@ function options(map, selected) {
 	}).join("");
 }
 
+// ---------------------------------------------------------------- bridges
+
+function bridgeRow(b) {
+	var v1 = b.driver === "huev1";
+	return '<tr>' +
+		'<td><input class="lb-input br-id" type="text" style="width:4em" value="' + esc(b.id) + '"></td>' +
+		'<td><input class="lb-input br-name" type="text" style="width:8em" value="' + esc(b.name) + '"></td>' +
+		'<td><select class="lb-select br-driver">' + options(i18n.drivers, b.driver || "huev2") + '</select></td>' +
+		'<td><input class="lb-input br-host" type="text" style="width:9em" placeholder="192.168.1.20" value="' + esc(b.host) + '"></td>' +
+		'<td><label class="lb-toggle"><input type="checkbox" class="br-https"' + (b.https === "1" ? ' checked' : '') + (v1 ? '' : ' disabled') + '><span class="lb-toggle-slider"></span></label></td>' +
+		'<td><input class="lb-input br-user" type="text" value="' + esc(b.user) + '"></td>' +
+		'<td style="white-space:nowrap"><button type="button" class="lb-btn lb-btn-sm lb-btn-icon" onclick="pairBridge(this);"><i class="pi pi-link"></i> ' + esc(i18n.pair) + '</button> <span class="br-status"></span></td>' +
+		'<td><button type="button" class="lb-btn lb-btn-sm lb-btn-danger lb-btn-icon" title="' + esc(i18n.remove) + '" onclick="removeBridge(this);"><i class="pi pi-trash"></i></button></td>' +
+		'</tr>';
+}
+
+function readBridges() {
+	return $("#bridges tbody tr").map(function() {
+		var r = $(this);
+		return {
+			id:     r.find(".br-id").val().trim(),
+			name:   r.find(".br-name").val().trim(),
+			driver: r.find(".br-driver").val(),
+			host:   r.find(".br-host").val().trim(),
+			user:   r.find(".br-user").val().trim(),
+			https:  r.find(".br-https").is(":checked") ? "1" : "0"
+		};
+	}).get();
+}
+
+function renderBridges(list) {
+	if (!list.length) list = [{ id: "1", driver: "huev2" }];
+	$("#bridges tbody").html($.map(list, bridgeRow).join(""));
+}
+
+function firstBridgeId() {
+	var b = readBridges();
+	return b.length ? b[0].id : "1";
+}
+
+function bridgeOptions(selected) {
+	var map = {};
+	readBridges().forEach(function(b) { if (b.id) map[b.id] = b.id + (b.name ? " – " + b.name : ""); });
+	if (selected && !(selected in map)) map[selected] = selected;
+	return options(map, selected || firstBridgeId());
+}
+
+function refreshChannelBridges() {
+	$("#channels .ch-bridge").each(function() {
+		$(this).html(bridgeOptions($(this).val()));
+	});
+}
+
+function addBridge() {
+	var used = readBridges().map(function(b) { return b.id; });
+	var n = 1;
+	while (used.indexOf(String(n)) >= 0) n++;
+	$("#bridges tbody").append(bridgeRow({ id: String(n), driver: "huev2" }));
+	refreshChannelBridges();
+}
+
+function removeBridge(btn) {
+	var row = $(btn).closest("tr");
+	if ($("#bridges tbody tr").length <= 1) { alert(i18n.lastBridge); return; }
+	var id = row.find(".br-id").val().trim();
+	var inUse = readChannels().some(function(c) { return c.bridge === id; });
+	if (inUse) { alert(i18n.bridgeInUse.replace("%s", id)); return; }
+	row.remove();
+	delete lights[id];
+	refreshChannelBridges();
+}
+
+// ---------------------------------------------------------------- channels
+
 function targetIdField(ch) {
-	var ids = Object.keys(lights);
+	var bl = lights[ch.bridge || firstBridgeId()] || {};
+	var ids = Object.keys(bl);
 	if (ch.target !== "group" && ids.length) {
 		var map = {};
-		ids.sort(function(a, b) { return a - b; }).forEach(function(id) { map[id] = id + " – " + lights[id]; });
+		ids.sort(function(a, b) { return a - b; }).forEach(function(id) { map[id] = id + " – " + bl[id]; });
 		if (ch.target_id && !(ch.target_id in map)) map[ch.target_id] = ch.target_id;
 		return '<select class="lb-select ch-target-id">' + options(map, ch.target_id) + '</select>';
 	}
@@ -259,6 +331,7 @@ function channelRow(ch) {
 		'<td><label class="lb-toggle"><input type="checkbox" class="ch-enabled"' + (ch.enabled === "0" ? '' : ' checked') + '><span class="lb-toggle-slider"></span></label></td>' +
 		'<td><input class="lb-input ch-id" type="text" style="width:5em" value="' + esc(ch.id) + '"></td>' +
 		'<td><input class="lb-input ch-name" type="text" value="' + esc(ch.name) + '"></td>' +
+		'<td><select class="lb-select ch-bridge">' + bridgeOptions(ch.bridge) + '</select></td>' +
 		'<td><select class="lb-select ch-type">' + options(i18n.types, ch.type || "rgb_hs") + '</select></td>' +
 		'<td><select class="lb-select ch-target">' + options(i18n.targets, ch.target || "light") + '</select></td>' +
 		'<td class="ch-target-id-cell">' + targetIdField(ch) + '</td>' +
@@ -276,6 +349,7 @@ function readChannels() {
 			enabled:   r.find(".ch-enabled").is(":checked") ? "1" : "0",
 			id:        r.find(".ch-id").val().trim(),
 			name:      r.find(".ch-name").val().trim(),
+			bridge:    r.find(".ch-bridge").val() || firstBridgeId(),
 			type:      r.find(".ch-type").val(),
 			target:    r.find(".ch-target").val(),
 			target_id: String(r.find(".ch-target-id").val()).trim(),
@@ -295,26 +369,29 @@ function addChannel() {
 	var used = readChannels().map(function(c) { return c.id; });
 	var n = 1;
 	while (used.indexOf(String(n)) >= 0) n++;
-	$("#channels tbody").append(channelRow({ id: String(n), enabled: "1" }));
+	$("#channels tbody").append(channelRow({ id: String(n), enabled: "1", bridge: firstBridgeId() }));
 	updateTestChannels();
 }
 
-// One channel per lamp that no channel controls yet; the channel id is the lamp number if it is free
-function addLightChannels(list) {
+// One channel per lamp of a bridge that no channel controls yet. The channel id
+// is the lamp number if it is free; lamps of further bridges get "<bridge>_<lamp>".
+function addLightChannels(list, bid) {
 	var used = {}, targeted = {}, added = 0;
+	var bl = lights[bid] || {};
+	var first = bid === firstBridgeId();
 	list.forEach(function(c) {
 		used[c.id] = 1;
-		if (c.target === "light") targeted[c.target_id] = 1;
+		if (c.target === "light" && (c.bridge || firstBridgeId()) === bid) targeted[c.target_id] = 1;
 	});
-	Object.keys(lights).sort(function(a, b) { return a - b; }).forEach(function(id) {
+	Object.keys(bl).sort(function(a, b) { return a - b; }).forEach(function(id) {
 		if (targeted[id]) return;
-		var chId = id, n = 1;
+		var chId = first ? id : bid + "_" + id, n = 1;
 		if (used[chId]) {
 			while (used[String(n)]) n++;
 			chId = String(n);
 		}
 		used[chId] = 1;
-		list.push({ id: chId, name: lights[id], enabled: "1", type: "rgb_hs", target: "light", target_id: id, powermode: "normal" });
+		list.push({ id: chId, name: bl[id], enabled: "1", bridge: bid, type: "rgb_hs", target: "light", target_id: id, powermode: "normal" });
 		added++;
 	});
 	return added;
@@ -406,22 +483,14 @@ function updateExamples() {
 	$("#example-http").text(location.protocol + "//" + location.host + "/plugins/<TMPL_VAR LBPPLUGINDIR>/set.cgi?ch=1&v=<v>");
 }
 
-function updateDriver() {
-	$(".v1-only").toggle($("#bridge_driver").val() === "huev1");
-}
-
 function status(id, msg, isError) {
 	$("#" + id).text(msg).css("color", isError ? "var(--lb-danger)" : "var(--lb-success)");
 }
 
 function loadConfig() {
 	$.getJSON("index.cgi?ajax=config", function(cfg) {
-		var b = cfg.bridge || {}, t = cfg.timing || {};
-		$("#bridge_driver").val(b.driver || "huev2");
-		updateDriver();
-		$("#bridge_host").val(b.host || "");
-		$("#bridge_user").val(b.user || "");
-		$("#bridge_https").prop("checked", b.https === "1");
+		var t = cfg.timing || {};
+		renderBridges(cfg.bridges || []);
 		$("#mqtt_topic").val((cfg.mqtt || {}).topic || "lox2hue");
 		["transition_ms", "dimmer_min", "dimmer_max", "burst_ms", "watch_step_ms", "watch_settle_ms", "watch_max_fixes", "off_repeat_ms"].forEach(function(k) {
 			$("#" + k).val(t[k]);
@@ -432,35 +501,49 @@ function loadConfig() {
 		renderChannels(cfg.channels || []);
 		renderWakeups(cfg.wakeups || []);
 		updateExamples();
-		if (b.host && b.user) loadLights(true);
+		loadLights(true);
 	}).fail(function(xhr) { showSave(i18n.error + " " + xhr.status, true); });
 }
 
+// Loads the lamps of every bridge that has an address and API user
 function loadLights(quiet) {
-	$.getJSON("index.cgi?ajax=lights", function(res) {
-		if (res.error || !res.lights || !Object.keys(res.lights).length) {
-			if (!quiet) status("lights-status", i18n.noLights + (res.error ? " (" + res.error + ")" : ""), true);
-			return;
-		}
-		lights = res.lights;
-		var current = readChannels();
-		// On page load only fill an empty list, so deliberately removed channels stay removed
-		var added = (!quiet || !current.length) ? addLightChannels(current) : 0;
-		renderChannels(current);
-		var msg = i18n.lightsLoaded.replace("%d", Object.keys(lights).length);
-		if (added) msg += ", " + i18n.channelsAdded.replace("%d", added);
-		if (!quiet || added) status("lights-status", msg, false);
+	var bridges = readBridges().filter(function(b) { return b.id && b.host && b.user; });
+	if (!bridges.length) {
+		if (!quiet) status("lights-status", i18n.noLights, true);
+		return;
+	}
+	var msgs = [], errors = 0, pending = bridges.length, totalAdded = 0;
+	bridges.forEach(function(b) {
+		$.getJSON("index.cgi?ajax=lights&bridge=" + encodeURIComponent(b.id), function(res) {
+			var label = bridges.length > 1 ? b.id + ": " : "";
+			if (res.error || !res.lights || !Object.keys(res.lights).length) {
+				errors++;
+				msgs.push(label + i18n.noLights + (res.error ? " (" + res.error + ")" : ""));
+				return;
+			}
+			lights[b.id] = res.lights;
+			var current = readChannels();
+			// On page load only fill bridges without channels, so deliberately removed channels stay removed
+			var hasChannels = current.some(function(c) { return (c.bridge || firstBridgeId()) === b.id; });
+			var added = (!quiet || !hasChannels) ? addLightChannels(current, b.id) : 0;
+			totalAdded += added;
+			renderChannels(current);
+			msgs.push(label + i18n.lightsLoaded.replace("%d", Object.keys(res.lights).length));
+		}).fail(function(xhr) {
+			errors++;
+			msgs.push((bridges.length > 1 ? b.id + ": " : "") + i18n.error + " " + xhr.status);
+		}).always(function() {
+			if (--pending) return;
+			var msg = msgs.join("; ");
+			if (totalAdded) msg += ", " + i18n.channelsAdded.replace("%d", totalAdded);
+			if (!quiet || totalAdded || errors) status("lights-status", msg, errors > 0);
+		});
 	});
 }
 
 function collect() {
 	var cfg = {
-		bridge: {
-			driver: $("#bridge_driver").val(),
-			host:   $("#bridge_host").val().trim(),
-			user:   $("#bridge_user").val().trim(),
-			https:  $("#bridge_https").is(":checked") ? "1" : "0"
-		},
+		bridges: readBridges(),
 		mqtt: { topic: $("#mqtt_topic").val().trim() || "lox2hue" },
 		timing: {},
 		channels: readChannels(),
@@ -493,20 +576,22 @@ function saveConfig() {
 	});
 }
 
-function pairBridge() {
-	status("pair-status", i18n.pairing, false);
+function pairBridge(btn) {
+	var row = $(btn).closest("tr"), st = row.find(".br-status");
+	function show(msg, isError) { st.text(msg).css("color", isError ? "var(--lb-danger)" : "var(--lb-success)"); }
+	show(i18n.pairing, false);
 	$.ajax({
 		url: "index.cgi?ajax=pair", type: "POST", contentType: "application/json", dataType: "json",
-		data: JSON.stringify({ host: $("#bridge_host").val().trim(), driver: $("#bridge_driver").val(), https: $("#bridge_https").is(":checked") ? "1" : "0" })
+		data: JSON.stringify({ host: row.find(".br-host").val().trim(), driver: row.find(".br-driver").val(), https: row.find(".br-https").is(":checked") ? "1" : "0" })
 	}).done(function(res) {
 		if (res.user) {
-			$("#bridge_user").val(res.user);
-			status("pair-status", i18n.paired, false);
+			row.find(".br-user").val(res.user);
+			show(i18n.paired, false);
 		} else {
-			status("pair-status", i18n.error + ": " + res.error, true);
+			show(i18n.error + ": " + res.error, true);
 		}
 	}).fail(function(xhr) {
-		status("pair-status", i18n.error + ": " + ((xhr.responseJSON && xhr.responseJSON.error) || xhr.status), true);
+		show(i18n.error + ": " + ((xhr.responseJSON && xhr.responseJSON.error) || xhr.status), true);
 	});
 }
 
@@ -523,10 +608,26 @@ function testChannel() {
 
 $(function() {
 	$("#mqtt_topic").on("input", updateExamples);
-	$("#bridge_driver").on("change", updateDriver);
-	$("#channels").on("change", ".ch-target", function() {
+	$("#bridges").on("change", ".br-driver", function() {
+		$(this).closest("tr").find(".br-https").prop("disabled", $(this).val() !== "huev1");
+	});
+	// renaming a bridge id moves its channels along
+	$("#bridges").on("focus", ".br-id", function() { $(this).data("old", $(this).val().trim()); });
+	$("#bridges").on("change", ".br-id", function() {
+		var oldId = $(this).data("old"), newId = $(this).val().trim();
+		$(this).data("old", newId);
+		if (oldId && newId && oldId !== newId) {
+			if (lights[oldId]) { lights[newId] = lights[oldId]; delete lights[oldId]; }
+			$("#channels .ch-bridge").each(function() {
+				if ($(this).val() === oldId) $(this).html(bridgeOptions(newId)).val(newId);
+			});
+		}
+		refreshChannelBridges();
+	});
+	$("#bridges").on("change", ".br-name", refreshChannelBridges);
+	$("#channels").on("change", ".ch-target, .ch-bridge", function() {
 		var row = $(this).closest("tr");
-		var ch = { target: $(this).val(), target_id: String(row.find(".ch-target-id").val()) };
+		var ch = { bridge: row.find(".ch-bridge").val(), target: row.find(".ch-target").val(), target_id: String(row.find(".ch-target-id").val()) };
 		row.find(".ch-target-id-cell").html(targetIdField(ch));
 	});
 	$("#channels").on("input change", ".ch-id, .ch-name, .ch-type", updateTestChannels);
