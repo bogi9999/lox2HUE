@@ -8,6 +8,7 @@
 #         index.cgi?ajax=save       POST configuration (JSON body)
 #         index.cgi?ajax=pair       POST create a bridge user (link button)
 #         index.cgi?ajax=lights     GET  lights known to a bridge (&bridge=<id>)
+#         index.cgi?ajax=targets    GET  lights, rooms and zones of a bridge (&bridge=<id>)
 #         index.cgi?ajax=test       POST send a value to a channel via MQTT
 
 use strict;
@@ -136,7 +137,7 @@ sub ajax {
 		return reply({ user => $user });
 	}
 
-	if ($action eq 'lights') {
+	if ($action eq 'lights' || $action eq 'targets') {
 		my @bridges = bridge_list(read_config());
 		my $bid = $cgi->url_param('bridge') // $q->{bridge} // $bridges[0]{id};
 		my ($b) = grep { $_->{id} eq $bid } @bridges;
@@ -145,7 +146,8 @@ sub ajax {
 		my $drv = ($b->{driver} // '') eq 'huev1'
 			? Lox2Hue::Driver::HueV1->new(host => $b->{host}, user => $b->{user}, https => is_enabled($b->{https}))
 			: Lox2Hue::Driver::HueV2->new(host => $b->{host}, user => $b->{user}, no_events => 1);
-		return reply({ lights => $drv->list_lights });
+		return reply({ lights => $drv->list_lights }) if $action eq 'lights';
+		return reply({ lights => $drv->list_lights, groups => $drv->list_groups });
 	}
 
 	if ($action eq 'test') {
